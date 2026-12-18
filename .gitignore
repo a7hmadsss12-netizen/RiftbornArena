@@ -1,0 +1,15 @@
+# Godot editor cache and generated builds
+.godot/
+.import/
+export/
+build/
+*.apk
+*.apk.idsig
+*.aab
+*.keystore
+*.jks
+*.p12
+*.pem
+.env
+.env.*
+.DS_Store
