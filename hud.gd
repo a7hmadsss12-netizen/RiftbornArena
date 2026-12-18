@@ -14,6 +14,9 @@ var small: float = 1.0
 var menu_rect: Rect2
 var pause_rect: Rect2
 var switch_rect: Rect2
+var difficulty_rect:Rect2
+var practice_rect:Rect2
+var back_rect:Rect2
 var cyan = Color("#64e8df")
 var orange = Color("#fbbd74")
 var fg = Color("#f3f5e9")
@@ -27,26 +30,41 @@ func _process(_d: float):
 	queue_redraw()
 
 func layout():
-	small = clampf(size.y/720.0,0.65,1.65)
-	var s = small
-	joy_origin = Vector2(130*s,size.y-130*s)
-	buttons = {
-		"strike": [Vector2(size.x-84*s,size.y-100*s),51*s,"HIT"],
-		"dash": [Vector2(size.x-204*s,size.y-113*s),40*s,"RUSH"],
-		"jump": [Vector2(size.x-72*s,size.y-228*s),35*s,"JUMP"],
-		"guard": [Vector2(size.x-194*s,size.y-210*s),36*s,"GUARD"],
-		"bolt": [Vector2(size.x-321*s,size.y-105*s),39*s,"BOLT"],
-		"ultimate": [Vector2(size.x-302*s,size.y-212*s),42*s,"NOVA"],
-		"awaken": [Vector2(size.x-415*s,size.y-125*s),43*s,"SHIFT"],
-		"charge": [Vector2(size.x-415*s,size.y-224*s),38*s,"CHARGE"],
-		"phase": [Vector2(251*s,size.y-223*s),38*s,"PHASE"]
+	small=clampf(minf(size.y/720.0,size.x/1120.0),0.62,1.65)
+	var s=small
+	joy_origin=Vector2(126*s,size.y-122*s)
+	buttons={
+		"strike":[Vector2(size.x-82*s,size.y-86*s),52*s,"HIT"],
+		"dash":[Vector2(size.x-194*s,size.y-89*s),39*s,"RUSH"],
+		"ultimate":[Vector2(size.x-305*s,size.y-90*s),42*s,"NOVA"],
+		"guard":[Vector2(size.x-82*s,size.y-202*s),41*s,"GUARD"],
+		"bolt":[Vector2(size.x-194*s,size.y-193*s),38*s,"BOLT"],
+		"charge":[Vector2(size.x-305*s,size.y-193*s),38*s,"CHARGE"],
+		"jump":[Vector2(size.x-82*s,size.y-302*s),34*s,"JUMP"],
+		"phase":[Vector2(size.x-194*s,size.y-297*s),37*s,"PHASE"],
+		"awaken":[Vector2(size.x-305*s,size.y-297*s),42*s,"SHIFT"]
 	}
-	menu_rect = Rect2(size.x/2-155*s,size.y*0.66,310*s,61*s)
-	switch_rect = Rect2(size.x/2-110*s,size.y*0.76,220*s,45*s)
-	if is_instance_valid(game) and game.mode=="menu":
-		menu_rect=Rect2(57*s,size.y*0.65,310*s,61*s)
-		switch_rect=Rect2(57*s,size.y*0.76,310*s,49*s)
-	pause_rect = Rect2(size.x/2-23*s,74*s,46*s,34*s)
+	var x=size.x-404*s
+	menu_rect=Rect2(x,size.y*0.56,350*s,66*s)
+	switch_rect=Rect2(x,size.y*0.67,350*s,49*s)
+	difficulty_rect=Rect2(x,size.y*0.755,350*s,49*s)
+	practice_rect=Rect2(x,size.y*0.84,350*s,49*s)
+	back_rect=Rect2(x,size.y*0.70,350*s,52*s)
+	pause_rect=Rect2(size.x-74*s,129*s,46*s,40*s)
+
+func right_at(t:String,p:Vector2,sz:float,c:Color=Color.WHITE,big:bool=false):
+	var face=title_font if big else font
+	var px=int(sz*small)
+	p.x-=face.get_string_size(t,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
+	draw_string(face,p,t,HORIZONTAL_ALIGNMENT_LEFT,-1,px,c)
+
+func menu_button(r:Rect2,label:String,main:bool=false):
+	panel(r,Color("#d1f9ed") if main else Color(0.065,0.10,0.16,0.93),7)
+	if not main:draw_rect(r,Color(0.59,0.72,0.79,0.35),false,1.0*small)
+	var center=r.get_center()
+	str_at(label,center+Vector2(0,8*small),28 if main else 21,Color("#102a34") if main else fg,true)
+	var x=r.end.x-18*small
+	draw_polyline(PackedVector2Array([Vector2(x-5*small,center.y-6*small),Vector2(x+1*small,center.y),Vector2(x-5*small,center.y+6*small)]),Color("#102a34") if main else dim,2*small,true)
 
 func str_at(t: String, p: Vector2, sz: float, color: Color=Color.WHITE, centered: bool=false):
 	var fsize = int(sz*small)
@@ -119,25 +137,23 @@ func _draw():
 	var e = game.enemy
 	var w = size.x
 	var h = size.y
-	var bw = minf(w*0.34,410*s)
+	var bw = minf(w*0.32,410*s)
 	var side=32*s
 	var bx=w-side-bw
 	if game.mode=="menu":
-		for i in range(48):
-			var t=float(i)/48.0
-			var alpha=0.8*pow(1.0-t,1.7)
-			draw_rect(Rect2(w*0.69*t,0,w*0.69/48.0+1,h),Color(0.025,0.045,0.075,alpha))
-		draw_rect(Rect2(55*s,h*0.24,5*s,87*s),cyan)
-		str_at("RIFTBORN   /   MOBILE ARENA",Vector2(70*s,h*0.23),18,cyan)
-		title_at("RIFTBORN",Vector2(69*s,h*0.40),112,fg)
-		title_at("ARENA",Vector2(70*s,h*0.50),56,orange)
-		str_at("FIGHTER  /  "+p.character_name.to_upper(),Vector2(70*s,h*0.58),21,fg)
-		panel(menu_rect,Color("#c8ffeb"),8)
-		str_at("FIGHT",menu_rect.get_center()+Vector2(0,8*s),30,Color("#14292c"),true)
-		panel(switch_rect,Color(0.08,0.17,0.24,0.92),7)
-		draw_rect(switch_rect,Color(cyan,0.5),false,1.2*s)
-		str_at("SWITCH FIGHTER",switch_rect.get_center()+Vector2(0,7*s),20,fg,true)
-		str_at("V0.2  /  OFFLINE DUEL",Vector2(57*s,h-25*s),14,dim)
+		# One clean right-side gradient, no segmented visual edges.
+		draw_polygon(PackedVector2Array([Vector2(w*0.36,0),Vector2(w,0),Vector2(w,h),Vector2(w*0.36,h)]),PackedColorArray([Color(0.025,0.04,0.07,0.0),Color(0.023,0.035,0.061,0.96),Color(0.023,0.035,0.061,0.96),Color(0.025,0.04,0.07,0.0)]))
+		var rx=w-54*s
+		right_at("RIFTBORN",Vector2(rx,h*0.22),102,fg,true)
+		right_at("ARENA",Vector2(rx,h*0.30),62,Color("#e8b377"),true)
+		draw_line(Vector2(rx-350*s,h*0.34),Vector2(rx,h*0.34),Color(p.accent,0.72),2*s,true)
+		right_at(p.character_name,Vector2(rx,h*0.43),50,p.accent,true)
+		right_at(p.style_title,Vector2(rx,h*0.48),19,dim)
+		menu_button(menu_rect,"START DUEL",true)
+		menu_button(switch_rect,"FIGHTER  /  "+p.character_name)
+		menu_button(difficulty_rect,"DIFFICULTY  /  "+game.difficulty_names[game.difficulty])
+		menu_button(practice_rect,"TRAINING")
+		right_at("V0.3  ·  OFFLINE ARENA",Vector2(rx,h-20*s),14,dim)
 		return
 	# slim top HUD
 	panel(Rect2(side-10*s,17*s,bw+20*s,100*s),Color(0.035,0.08,0.11,0.83),12)
@@ -149,14 +165,20 @@ func _draw():
 	bar(side,73*s,bw,8*s,p.energy,cyan)
 	bar(bx,73*s,bw,8*s,e.energy,orange,true)
 	bar(side,87*s,bw,6*s,p.surge,Color("#f9c45c"))
+	bar(side,97*s,bw*0.56,4*s,p.guard_meter,Color("#8fb6e6"))
 	bar(bx,87*s,bw,6*s,e.surge,Color("#f9c45c"),true)
+	bar(bx+bw*0.44,97*s,bw*0.56,4*s,e.guard_meter,Color("#8fb6e6"),true)
 	for i in range(3):
 		var x=side+float(i)*19*s
-		draw_colored_polygon(PackedVector2Array([Vector2(x,101*s),Vector2(x+10*s,101*s),Vector2(x+15*s,107*s),Vector2(x+10*s,113*s),Vector2(x,113*s)]),cyan if i<p.dodge_charges else Color("#31484f"))
-	str_at("PHASE",Vector2(side+62*s,111*s),12,dim)
-	str_at("RIVAL",Vector2(bx+bw/2,109*s),11,dim,true)
+		draw_colored_polygon(PackedVector2Array([Vector2(x,106*s),Vector2(x+10*s,106*s),Vector2(x+15*s,111*s),Vector2(x+10*s,116*s),Vector2(x,116*s)]),cyan if i<p.dodge_charges else Color("#31484f"))
+	str_at("PHASE",Vector2(side+62*s,115*s),12,dim)
+	str_at("RIVAL",Vector2(bx+bw/2,115*s),11,dim,true)
 	panel(Rect2(w/2-36*s,17*s,72*s,54*s),Color("#14242c"))
-	str_at(str(int(ceil(game.round_time))),Vector2(w/2,52*s),28,fg,true)
+	str_at("∞" if game.practice else str(int(ceil(game.round_time))),Vector2(w/2,52*s),28,fg,true)
+	for i in range(2):
+		draw_circle(Vector2(w/2-57*s-i*14*s,43*s),5*s,p.accent if game.player_wins>i else Color("#344a52"))
+		draw_circle(Vector2(w/2+57*s+i*14*s,43*s),5*s,e.accent if game.rival_wins>i else Color("#344a52"))
+	str_at("TRAINING" if game.practice else "ROUND "+str(game.round_number),Vector2(w/2,91*s),15,fg,true)
 	panel(pause_rect,Color(0.04,0.09,0.12,0.65),6)
 	draw_line(pause_rect.get_center()+Vector2(-4,-7)*s,pause_rect.get_center()+Vector2(-4,7)*s,fg,3*s,true)
 	draw_line(pause_rect.get_center()+Vector2(4,-7)*s,pause_rect.get_center()+Vector2(4,7)*s,fg,3*s,true)
@@ -176,17 +198,19 @@ func _draw():
 			if k=="bolt": ready = p.energy>=22
 			if k=="awaken": ready = p.surge>=100 and p.awakened<=0
 			if k=="phase":ready=p.dodge_charges>0
-			var c=cyan if k=="bolt" or k=="dash" or k=="charge" or k=="phase" else (orange if k=="ultimate" or k=="awaken" else fg)
+			var c=p.accent if k=="bolt" or k=="dash" or k=="charge" or k=="phase" else (orange if k=="ultimate" or k=="awaken" else fg)
 			if not ready: c=Color(c,0.38)
-			draw_circle(center,radius,Color(0.03,0.08,0.11,0.76) if not held.get(k,false) else Color(0.25,0.61,0.63,0.65))
-			draw_arc(center,radius,0,TAU,48,Color(c,0.60),2*s,true)
+			draw_circle(center,radius+2*s,Color(0.01,0.03,0.055,0.85))
+			draw_circle(center,radius,Color(0.05,0.09,0.15,0.84) if not held.get(k,false) else Color(p.accent,0.55))
+			draw_arc(center,radius,0,TAU,48,Color(c,0.76),2.2*s,true)
+			draw_arc(center,radius-5*s,-PI*0.83,-PI*0.17,28,Color(c,0.23),1.4*s,true)
 			icon(center+Vector2(0,-8*s),k,c)
 			str_at(v[2],center+Vector2(0,23*s),14,c,true)
 			if k=="awaken" and p.surge<100:
 				draw_arc(center,radius+4*s,-PI/2,-PI/2+TAU*p.surge/100,48,orange,3*s,true)
 		if p.awakened>0:
 			panel(Rect2(w/2-99*s,126*s,198*s,30*s),Color(0.035,0.10,0.14,0.8))
-			str_at("RIFT FORM  "+str(int(ceil(p.awakened)))+"s",Vector2(w/2,148*s),21,cyan,true)
+			str_at(p.form_title+"  "+str(int(ceil(p.awakened)))+"s",Vector2(w/2,148*s),21,cyan,true)
 		if game.skill_time>0:
 			var a=clampf(game.skill_time*2.0,0,1)
 			draw_colored_polygon(PackedVector2Array([Vector2(w*0.17,h*0.33),Vector2(w*0.83,h*0.33),Vector2(w*0.79,h*0.46),Vector2(w*0.13,h*0.46)]),Color(0.025,0.05,0.08,a*0.85))
@@ -198,41 +222,30 @@ func _draw():
 		if game.flash>0:
 			draw_rect(Rect2(Vector2.ZERO,size),Color(1,0.91,0.65,game.flash*0.13))
 		return
-	draw_rect(Rect2(Vector2.ZERO,size),Color(0.02,0.06,0.09,0.72))
-	var title="RIFTBORN"
-	var subtitle="A R E N A   /   M O B I L E   D E M O"
-	var button_text = "ENTER THE ARENA"
-	if game.mode=="pause":
-		title="PAUSED"
-		subtitle="THE RIFT CAN WAIT"
-		button_text="RESUME"
-	elif game.mode=="end":
-		title="VICTORY" if p.hp>e.hp else ("DRAW" if p.hp==e.hp else "DEFEAT")
-		subtitle="THE DUEL IS OVER"
-		button_text="FIGHT AGAIN"
-	str_at(subtitle,Vector2(w/2,h*0.32),16,cyan,true)
-	title_at(title,Vector2(w/2,h*0.47),94,fg,true)
-	if game.mode=="menu":
-		str_at("Choose your fighter · Clash with a rival · Unleash your Rift Form",Vector2(w/2,h*0.55),19,dim,true)
-	panel(menu_rect,Color("#c4f7e4"),12)
-	str_at(button_text,menu_rect.get_center()+Vector2(0,8*s),23,Color("#14292c"),true)
-	if game.mode=="menu":
-		panel(switch_rect,Color(0.05,0.16,0.20,0.9),8)
-		str_at("SWITCH  /  "+p.character_name.to_upper(),switch_rect.get_center()+Vector2(0,5*s),16,fg,true)
-		str_at("Offline · 1 vs 1",Vector2(w/2,h-22*s),13,dim,true)
-	elif game.mode=="pause":
-		str_at("Tap pause again to resume",Vector2(w/2,h*0.79),15,dim,true)
+	draw_polygon(PackedVector2Array([Vector2(w*0.22,0),Vector2(w,0),Vector2(w,h),Vector2(w*0.22,h)]),PackedColorArray([Color(0.02,0.04,0.07,0),Color(0.02,0.04,0.07,0.96),Color(0.02,0.04,0.07,0.96),Color(0.02,0.04,0.07,0)]))
+	var title="PAUSED" if game.mode=="pause" else game.match_result
+	var rx=w-54*s
+	right_at(title,Vector2(rx,h*0.39),88,fg,true)
+	right_at("ROUND "+str(game.round_number)+"  ·  "+str(game.player_wins)+" : "+str(game.rival_wins),Vector2(rx,h*0.47),22,cyan)
+	var next="RESUME" if game.mode=="pause" else ("REMATCH" if game.player_wins>=2 or game.rival_wins>=2 else "NEXT ROUND")
+	menu_button(menu_rect,next,true)
+	menu_button(back_rect,"MAIN MENU")
 
 func touch_press(id: int, pos: Vector2):
 	layout()
 	if game.mode!="fight":
-		if menu_rect.has_point(pos):
-			game.begin_or_resume()
-		elif game.mode=="menu" and switch_rect.has_point(pos):
-			game.switch_fighter()
+		if menu_rect.has_point(pos):game.begin_or_resume()
+		elif game.mode=="menu" and switch_rect.has_point(pos):game.switch_fighter()
+		elif game.mode=="menu" and difficulty_rect.has_point(pos):game.cycle_difficulty()
+		elif game.mode=="menu" and practice_rect.has_point(pos):game.start_practice()
+		elif game.mode!="menu" and back_rect.has_point(pos):game.to_menu()
 		return
 	if pause_rect.has_point(pos):
 		game.mode="pause"
+		joy=Vector2.ZERO
+		joy_id=-1
+		held.clear()
+		fingers.clear()
 		return
 	if pos.distance_to(joy_origin)<125*small and joy_id==-1:
 		joy_id=id
@@ -240,7 +253,7 @@ func touch_press(id: int, pos: Vector2):
 		return
 	for k in buttons:
 		var b=buttons[k]
-		if pos.distance_to(b[0])<b[1]+10*small:
+		if pos.distance_to(b[0])<b[1]+5*small:
 			held[k]=true
 			fingers[id]=k
 			game.request(k)

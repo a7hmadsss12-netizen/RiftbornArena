@@ -36,6 +36,21 @@ var shared_sphere:SphereMesh
 var skill_title:String=""
 var skill_time:float=0
 var victory_timer:float=0
+var roster:Array[RiftFighter]=[]
+var selected:int=0
+var difficulty:int=1
+var difficulty_names:Array[String]=["ROOKIE","RIVAL","ELITE"]
+var practice:bool=false
+var round_number:int=1
+var player_wins:int=0
+var rival_wins:int=0
+var match_result:String=""
+var impact_position:Vector3=Vector3.ZERO
+var impact_camera:float=0
+var last_ground:Dictionary={}
+var dust_timer:float=0
+var env:Environment
+
 
 
 func mat(c: Color, emission: float=0.0) -> StandardMaterial3D:
@@ -94,16 +109,18 @@ func torus(p:Vector3,r:float,width:float,m:Material,parent:Node3D=self):
 func _ready():
 	rng.randomize()
 	build_world()
-	player=RiftFighter.new()
-	enemy=RiftFighter.new()
-	add_child(player)
-	add_child(enemy)
-	player.setup("KAEL",[Color("#244e66"),Color("#55e8e1"),Color("#172c3c"),Color("#233243")],Vector3(0,0,4.5))
-	enemy.setup("VESPER",[Color("#983a42"),Color("#ffb85e"),Color("#352934"),Color("#c9bbad")],Vector3(0,0,-4.5))
-	player.target=enemy
-	enemy.target=player
-	player.face_target()
-	enemy.face_target()
+	var specs=[
+		["KAEL", [Color("#314f70"),Color("#5be8f7"),Color("#1a263b"),Color("#253044")]],
+		["VESPER",[Color("#963e40"),Color("#ffae5d"),Color("#37282b"),Color("#d4c8b9")]],
+		["SERA",[Color("#6b548e"),Color("#bd9dff"),Color("#2c263e"),Color("#d6d7f2")]]
+	]
+	for i in range(specs.size()):
+		var fighter=RiftFighter.new()
+		add_child(fighter)
+		fighter.setup(specs[i][0],specs[i][1],Vector3(0,0,-30))
+		roster.append(fighter)
+		fighter.hide()
+	select_fighters()
 	camera=Camera3D.new()
 	add_child(camera)
 	camera.fov=57
@@ -135,7 +152,7 @@ func _ready():
 
 func build_world():
 	var world=WorldEnvironment.new()
-	var env=Environment.new()
+	env=Environment.new()
 	env.background_mode=Environment.BG_SKY
 	var sky=Sky.new()
 	var sm=ShaderMaterial.new()
@@ -143,24 +160,26 @@ func build_world():
 	sky.sky_material=sm
 	env.sky=sky
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color=Color("#b9d6eb")
-	env.ambient_light_energy=0.87
+	env.ambient_light_color=Color("#c3c9df")
+	env.ambient_light_energy=0.49
 	env.tonemap_mode=Environment.TONE_MAPPER_FILMIC
 	env.fog_enabled=true
-	env.fog_light_color=Color("#97a9a5")
-	env.fog_density=0.011
+	env.fog_light_color=Color("#8a9ca7")
+	env.fog_density=0.0045
 	world.environment=env
 	add_child(world)
 	var sun=DirectionalLight3D.new()
 	sun.light_color=Color("#ffe1b6")
-	sun.light_energy=1.15
+	sun.light_energy=0.85
 	sun.shadow_enabled=true
-	sun.directional_shadow_max_distance=55
+	sun.directional_shadow_max_distance=42
+	sun.shadow_blur=1.7
+	sun.shadow_bias=0.06
 	add_child(sun)
 	sun.rotation_degrees=Vector3(-45,-42,0)
 	var rim=DirectionalLight3D.new()
 	rim.light_color=Color("#79d8ef")
-	rim.light_energy=0.75
+	rim.light_energy=0.35
 	add_child(rim)
 	rim.rotation_degrees=Vector3(-18,155,0)
 	var foundation=mat(Color("#33424a"))
@@ -177,7 +196,7 @@ func build_world():
 	cylinder(Vector3(0,-0.20,0),15.6,15.9,0.30,floor_material,64)
 	var textured=ShaderMaterial.new()
 	textured.shader=preload("res://stone.gdshader")
-	textured.set_shader_parameter("stone",Color("#989b8b"))
+	textured.set_shader_parameter("stone",Color("#747668"))
 	cylinder(Vector3(0,-0.052,0),14.8,14.8,0.085,textured,96)
 	# layered stone rings, decorative octagonal inlay.
 	for r in [3.0,6.2,10.8,14.5,15.2]:
@@ -224,6 +243,7 @@ func build_world():
 		mark.rotation.y=a
 	smoke_material=mat(Color("#c3ba98"))
 	add_landscape()
+	add_ground_cover()
 
 func rock_shape(p:Vector3,r:float,h:float,m:Material)->MeshInstance3D:
 	var st=SurfaceTool.new()
@@ -263,10 +283,13 @@ func tree_at(p:Vector3,h:float,wood:Material,fol:Material,lightfol:Material):
 		var a=i*TAU/5.0+rng.randf_range(-0.3,0.3)
 		var end=b+Vector3(sin(a)*h*0.29,h*rng.randf_range(0.10,0.31),cos(a)*h*0.29)
 		branch(tree,b-Vector3.UP*h*0.19,end,h*0.032,wood)
-		var l=sphere(end,h*0.21,fol if i%2==0 else lightfol,tree)
-		l.scale*=Vector3(1.52,0.72,1.25)
-	var top=sphere(b+Vector3.UP*h*0.32,h*0.23,lightfol,tree)
-	top.scale*=Vector3(1.2,0.78,1.1)
+		for j in range(4):
+			var leaf_center=end+Vector3(rng.randf_range(-0.8,0.8),rng.randf_range(-0.22,0.55),rng.randf_range(-0.8,0.8))*h*0.32
+			var l=mesh_obj(canopy_mesh(),leaf_center,fol if (i+j)%2==0 else lightfol,tree)
+			l.scale=Vector3(h*0.23,h*0.145,h*0.20)*rng.randf_range(0.77,1.22)
+			l.rotation.y=rng.randf_range(0,TAU)
+	var top=mesh_obj(canopy_mesh(),b+Vector3.UP*h*0.32,lightfol,tree)
+	top.scale=Vector3(h*0.25,h*0.19,h*0.23)
 
 func stone_gate(p:Vector3,a:float):
 	var gate=Node3D.new()
@@ -298,10 +321,10 @@ func stone_gate(p:Vector3,a:float):
 	inner.rotation.z=PI/4
 
 func add_landscape():
-	var grass=mat(Color("#526849"))
-	var leaves=mat(Color("#69845b"))
-	var leaves2=mat(Color("#8a9a62"))
-	var darkleaves=mat(Color("#435d4b"))
+	var grass=leaf_material(Color("#4d6551"))
+	var leaves=leaf_material(Color("#5c875b"))
+	var leaves2=leaf_material(Color("#a3a66a"))
+	var darkleaves=leaf_material(Color("#374f4f"))
 	var wood=mat(Color("#50483d"))
 	var distant=mat(Color("#576b79"))
 	var rock=mat(Color("#6e7775"))
@@ -339,6 +362,107 @@ func add_landscape():
 		light.rotation.z=0.15
 
 
+var shared_canopy:ArrayMesh
+func canopy_mesh()->ArrayMesh:
+	if shared_canopy:return shared_canopy
+	var st=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(-1)
+	var rows=[]
+	for j in range(7):
+		var theta=PI*float(j)/6.0
+		var rr=sin(theta)
+		var row=[]
+		for i in range(14):
+			var a=TAU*float(i)/14
+			var r=1+0.14*sin(a*5.0+theta*4)+0.09*cos(a*7-theta*3)
+			row.append(Vector3(cos(a)*rr*r,cos(theta)*(0.94+0.08*sin(a*4)),sin(a)*rr*r))
+		rows.append(row)
+	for j in range(6):
+		for i in range(14):
+			var k=(i+1)%14
+			for v in [rows[j][i],rows[j+1][i],rows[j+1][k],rows[j][i],rows[j+1][k],rows[j][k]]:
+				st.add_vertex(v)
+	st.generate_normals()
+	shared_canopy=st.commit()
+	return shared_canopy
+
+func leaf_material(c:Color)->ShaderMaterial:
+	var m=ShaderMaterial.new()
+	m.shader=preload("res://leaves.gdshader")
+	m.set_shader_parameter("leaf",c)
+	return m
+
+func add_ground_cover():
+	# Hundreds of grass blades batched into one draw call.
+	var st=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(7):
+		var a=i*TAU/7
+		var r=Vector3(sin(a),0,cos(a))*0.12
+		var w=Vector3(cos(a),0,-sin(a))*0.045
+		var top=r*2.8+Vector3.UP*rng.randf_range(0.18,0.40)
+		for v in [r-w,r+w,top,r-w,top,r+w]:
+			st.add_vertex(v)
+	st.generate_normals()
+	var mm=MultiMesh.new()
+	mm.transform_format=MultiMesh.TRANSFORM_3D
+	mm.mesh=st.commit()
+	mm.instance_count=520
+	for i in range(mm.instance_count):
+		var a=rng.randf_range(0,TAU)
+		var radius=rng.randf_range(16.3,29.5)
+		var b=Basis(Vector3.UP,rng.randf_range(0,TAU)).scaled(Vector3.ONE*rng.randf_range(0.6,1.5))
+		mm.set_instance_transform(i,Transform3D(b,Vector3(sin(a)*radius,-0.32,cos(a)*radius)))
+	var mesh=MultiMeshInstance3D.new()
+	mesh.multimesh=mm
+	mesh.material_override=leaf_material(Color("#617857"))
+	mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mesh)
+
+func impact_spark(p:Vector3,c:Color,count:int):
+	for i in range(count):
+		var d=Vector3(rng.randf_range(-1,1),rng.randf_range(0.1,1),rng.randf_range(-1,1)).normalized()
+		var n=cylinder(p,0.0,0.045,rng.randf_range(0.18,0.58),mat(c.lerp(Color.WHITE,0.44),2.6),4)
+		n.quaternion=Quaternion(Vector3.UP,d)
+		var life=rng.randf_range(0.18,0.4)
+		fx.append({"node":n,"vel":d*rng.randf_range(4.1,9.3),"life":life,"total":life,"kind":"spark","scale":1.0})
+
+func spawn_signature(f:RiftFighter):
+	var p=f.position
+	var d=direction(f)
+	match f.character_name:
+		"KAEL":
+			# Focused storm orb with fast tracking and lightning arcs.
+			spawn_bolt(f,2.45)
+			projectiles[-1]["style"]="storm"
+			projectiles[-1]["speed"]=16.4
+			impact_spark(p+Vector3.UP*1.3+d*0.9,f.accent,24)
+		"VESPER":
+			# Three descending ember meteors, separate impacts.
+			for i in range(3):
+				spawn_bolt(f,1.62)
+				var q=projectiles[-1]
+				var right=Vector3(-d.z,0,d.x)
+				q.node.position=f.target.position+Vector3.UP*(4.0+0.65*i)+right*float(i-1)*1.5-d*2.6
+				q.dir=(f.target.position+Vector3.UP*1.0-q.node.position).normalized()
+				q["style"]="meteor"
+				q["speed"]=11.2+float(i)*1.8
+				q["damage"]=12.0
+				q["force"]=6.0
+		"SERA":
+			# Lunar Prism: three converging luminous blades.
+			for i in range(3):
+				spawn_bolt(f,1.32)
+				var q=projectiles[-1]
+				q.node.position+=Vector3(-d.z,0,d.x)*float(i-1)*0.7
+				q.dir=d.rotated(Vector3.UP,float(i-1)*0.35)
+				q["style"]="prism"
+				q["speed"]=17.4
+				q["damage"]=11.5
+				q["force"]=4.1
+				q.node.scale=Vector3(0.78,1.4,0.78)
+
 func make_sound(duration: float, freq: float, finish: float, noise: float) -> AudioStreamWAV:
 	var wav=AudioStreamWAV.new()
 	wav.format=AudioStreamWAV.FORMAT_16_BITS
@@ -366,20 +490,59 @@ func audio(k:String):
 		a.finished.connect(a.queue_free)
 		a.play()
 
-func switch_fighter():
-	var t=player
-	player=enemy
-	enemy=t
-	swapped=not swapped
+func select_fighters():
+	for f in roster:f.hide()
+	player=roster[selected]
+	enemy=roster[(selected+1)%roster.size()]
+	player.show()
+	enemy.show()
 	player.reset_fighter(Vector3(0,0,4.5))
 	enemy.reset_fighter(Vector3(0,0,-4.5))
+	player.target=enemy
+	enemy.target=player
 	player.face_target()
 	enemy.face_target()
+
+func switch_fighter():
+	if mode!="menu":return
+	selected=(selected+1)%roster.size()
+	select_fighters()
+
+func cycle_difficulty():
+	difficulty=(difficulty+1)%difficulty_names.size()
+
+func to_menu():
+	mode="menu"
+	practice=false
+	player_wins=0
+	rival_wins=0
+	round_number=1
+	for item in projectiles:
+		if is_instance_valid(item.node):item.node.queue_free()
+	projectiles.clear()
+	for item in fx:
+		if is_instance_valid(item.node):item.node.queue_free()
+	fx.clear()
+	select_fighters()
+
+func start_practice():
+	practice=true
+	begin_or_resume()
 
 func begin_or_resume():
 	if mode=="pause":
 		mode="fight"
 		return
+	if mode=="menu":
+		player_wins=0
+		rival_wins=0
+		round_number=1
+	elif mode=="end":
+		if player_wins>=2 or rival_wins>=2:
+			player_wins=0
+			rival_wins=0
+			round_number=1
+		else:round_number+=1
 	player.reset_fighter(Vector3(0,0,4.5))
 	enemy.reset_fighter(Vector3(0,0,-4.5))
 	hit_pause=0
@@ -393,11 +556,13 @@ func begin_or_resume():
 		if is_instance_valid(item.node): item.node.queue_free()
 	fx.clear()
 	round_time=120
+	match_result=""
+	last_ground.clear()
 	ai_time=0.6
 	ai_guard=0
 	combo_count=0
 	combo_display=0
-	notice="DUEL!"
+	notice="TRAINING" if practice else "ROUND "+str(round_number)
 	notice_time=1.1
 	mode="fight"
 
@@ -408,7 +573,10 @@ func request(kind: String):
 	elif kind=="charge":
 		player.charging=true
 	elif kind=="strike":
-		buffered_attack=0.26
+		if player.guard and player.energy>=16:
+			act(player,"counter")
+			return
+		buffered_attack=0.32
 		act(player,kind)
 	else:
 		act(player,kind)
@@ -417,13 +585,20 @@ func act(f: RiftFighter,kind: String):
 	if f.hp<=0:return
 	match kind:
 		"strike":
-			var next_combo=(f.combo%5)+1
-			var durations=[0.30,0.33,0.38,0.39,0.56]
+			var next_combo=(f.combo%(7 if f.awakened>0 else 5))+1
+			var durations=[0.25,0.29,0.34,0.34,0.48,0.28,0.50]
 			if f.start_action("strike",durations[next_combo-1]*(0.82 if f.awakened>0 else 1.0)):
 				f.combo=next_combo
 				f.combo_time=1.25
 				if f==player: buffered_attack=0
 				if f.combo==5 and f.position.y<0.05:f.vertical=3.5
+				audio("dash")
+		"counter":
+			if f.energy>=16 and f.start_action("counter",0.46):
+				f.energy-=16
+				if f==player:
+					notice="GUARD COUNTER"
+					notice_time=0.7
 				audio("dash")
 		"dash":
 			if f==player and (absf(input_move.x)>0.55 or input_move.y>0.55) and f.energy>=8:
@@ -463,15 +638,15 @@ func act(f: RiftFighter,kind: String):
 				f.vertical=6.5
 				audio("dash")
 		"bolt":
-			if f.energy>=22 and f.start_action("bolt",0.56):
+			if f.energy>=22 and f.start_action("bolt",0.49):
 				f.energy-=22
 				audio("bolt")
 		"ultimate":
-			if f.energy>=65 and f.start_action("ultimate",1.05):
+			if f.energy>=65 and f.start_action("ultimate",1.25):
 				f.energy-=65
 				if f==player:
-					cinematic=1.15
-					skill_title="TEMPEST BREAK" if f.character_name=="KAEL" else "EMBER FALL"
+					cinematic=1.26
+					skill_title=f.special_title
 					skill_time=1.6
 					notice=""
 					notice_time=0
@@ -479,7 +654,7 @@ func act(f: RiftFighter,kind: String):
 		"awaken":
 			if f.surge>=100 and f.awakened<=0 and f.start_action("awaken",0.85):
 				f.surge=0
-				f.awakened=18
+				f.awakened=20
 				f.energy=minf(100,f.energy+35)
 				ring(f.position+Vector3.UP*0.1,f.accent,4.2,0.7)
 				burst(f.position+Vector3.UP,f.accent,20,3.0)
@@ -487,7 +662,7 @@ func act(f: RiftFighter,kind: String):
 					notice="RIFT FORM!"
 					notice_time=1.5
 					cinematic=0.98
-					skill_title="RIFT ASCENSION"
+					skill_title=f.form_title
 					skill_time=1.2
 				audio("shift")
 
@@ -510,15 +685,26 @@ func handle_action(f:RiftFighter,dt:float):
 				var v=f.position+d*0.80+Vector3.UP*(1.03 if f.combo!=3 else 0.92)
 				slash(v,f.accent,d,f.combo)
 				if distance<2.92:
-					var dmg=[5.8,6.5,8.2,9.5,15.0][f.combo-1]
-					var force=[1.9,2.0,2.8,3.1,11.0][f.combo-1]
+					var dmg=[5.8,6.5,8.2,9.5,15.0,7.5,17.0][f.combo-1]
+					var force=[1.6,1.7,2.2,2.7,6.5 if f.awakened>0 else 10.0,2.8,13.0][f.combo-1]
+					if f.character_name=="VESPER":dmg*=1.08
+					elif f.character_name=="SERA":force*=0.88
 					damage(f,f.target,dmg*(1.0 if f==player else 0.78),d,force)
 					if f.combo==4 and not f.target.guard:
 						f.target.vertical=5.3
 						f.vertical=3.4
-					if f.combo==5:
+					if f.combo==5 or f.combo==7:
 						ring(f.target.position+Vector3.UP*0.06,f.accent,3.9,0.39)
 						burst(f.target.position+Vector3.UP*0.9,f.accent,18,4.5)
+		"counter":
+			if f.action_time<0.16 and distance>1.65 and distance<4.5:
+				f.position+=d*minf(14.0*dt,distance-1.6)
+			if f.action_time>=0.18 and not f.connected:
+				f.connected=true
+				slash(f.position+Vector3.UP*1.15+d,f.accent,d,4)
+				if distance<3.1:
+					f.target.guard_meter=maxf(0,f.target.guard_meter-45)
+					damage(f,f.target,13,d,6.5)
 		"evade":
 			f.position+=f.evade_direction*14.5*dt
 			if rng.randf()<0.55:
@@ -538,7 +724,7 @@ func handle_action(f:RiftFighter,dt:float):
 					burst(f.position+Vector3.UP*1.3+d*0.65,f.accent,2,0.6)
 			elif not f.connected:
 				f.connected=true
-				spawn_bolt(f,2.4)
+				spawn_signature(f)
 				ring(f.position+Vector3.UP*0.1,f.accent,4.5,0.6)
 				shake=0.6
 				flash=0.7
@@ -547,8 +733,22 @@ func handle_action(f:RiftFighter,dt:float):
 func damage(from:RiftFighter,to:RiftFighter,amount:float,d:Vector3,force:float):
 	if from.awakened>0: amount*=1.45
 	var blocked=to.guard
+	var perfect=to.guard and to.perfect_guard>0
 	var actual=to.hit(amount,d,force)
 	if actual<=0:return
+	if practice and to==enemy:
+		to.hp=maxf(1,to.hp)
+	if perfect:
+		notice="PERFECT GUARD"
+		notice_time=0.65
+		to.surge=minf(100,to.surge+8)
+	elif blocked and not to.guard:
+		notice="GUARD BREAK"
+		notice_time=0.8
+	if force>8 and not blocked:
+		impact_camera=0.30
+		impact_position=to.position+Vector3.UP*0.8
+		impact_spark(to.position+Vector3.UP*1.05,from.accent,22)
 	from.surge=minf(100,from.surge+actual*1.8)
 	from.energy=minf(100,from.energy+3)
 	var p=to.position+Vector3.UP*1.1
@@ -651,13 +851,13 @@ func update_fx(dt:float):
 		var target_f:RiftFighter=b.owner.target
 		var aim=(target_f.position+Vector3.UP*1.1-b.node.position).normalized()
 		b.dir=b.dir.lerp(aim,minf(1,dt*2.4)).normalized()
-		b.node.position+=b.dir*dt*(13.5 if b.power<2 else 11.5)
+		b.node.position+=b.dir*dt*float(b.get("speed",13.5 if b.power<2 else 11.5))
 		b.node.rotate_y(dt*10)
 		if rng.randf()<0.72:
 			trail(b.node.position,b.owner.accent)
-			if b.power>2:burst(b.node.position,b.owner.accent,2,1.4)
+			if b.power>2 or b.has("style"):burst(b.node.position,b.owner.accent,2,1.4)
 		if b.node.position.distance_to(target_f.position+Vector3.UP)<0.78+b.power*0.28:
-			damage(b.owner,target_f,12 if b.power<2 else 34,b.dir,5 if b.power<2 else 12)
+			damage(b.owner,target_f,float(b.get("damage",12 if b.power<2 else 34)),b.dir,float(b.get("force",5 if b.power<2 else 12)))
 			ring(b.node.position,b.owner.accent,b.power*1.6,0.45)
 			if b.power>2:
 				ring(Vector3(b.node.position.x,0.06,b.node.position.z),b.owner.accent,6.0,0.70)
@@ -672,7 +872,7 @@ func control_player(dt:float):
 	var k=Vector2(float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W)))
 	input_move=(hud.joy+k).limit_length(1)
 	player.charging=(hud.held.get("charge",false) or Input.is_physical_key_pressed(KEY_C)) and player.action=="" and player.stun<=0
-	player.guard=(hud.held.get("guard",false) or Input.is_physical_key_pressed(KEY_SHIFT)) and player.action=="" and player.stun<=0 and not player.charging
+	player.guard=(hud.held.get("guard",false) or Input.is_physical_key_pressed(KEY_SHIFT)) and player.action=="" and player.stun<=0 and not player.charging and player.guard_meter>8
 	if hud.held.get("strike",false) or Input.is_physical_key_pressed(KEY_J) or buffered_attack>0:
 		act(player,"strike")
 	var d=direction(player)
@@ -689,6 +889,9 @@ func control_player(dt:float):
 func control_enemy(dt:float):
 	enemy.moving=0
 	enemy.charging=false
+	if practice:
+		enemy.guard=false
+		return
 	ai_time-=dt
 	if enemy.stun>0:
 		if enemy.dodge_charges>0 and player.combo>=3 and rng.randf()<dt*1.4:act(enemy,"phase")
@@ -700,7 +903,7 @@ func control_enemy(dt:float):
 	enemy.guard=ai_guard>0
 	if ai_guard>0: return
 	if ai_time<=0:
-		ai_time=rng.randf_range(0.32,0.66)
+		ai_time=rng.randf_range(0.32,0.66)*[1.55,1.0,0.66][difficulty]
 		if enemy.surge>=100 and rng.randf()<0.65:
 			act(enemy,"awaken")
 		elif player.action=="ultimate" and rng.randf()<0.8:
@@ -721,7 +924,7 @@ func control_enemy(dt:float):
 	if enemy.action=="" and not enemy.guard:
 		if dist>1.75:
 			var sideways=Vector3(-d.z,0,d.x)*sin(clock*1.7)*0.40
-			enemy.position+=(d+sideways)*dt*3.6
+			enemy.position+=(d+sideways)*dt*[2.7,3.7,5.0][difficulty]
 			enemy.moving=0.75
 		elif player.guard:
 			enemy.position+=Vector3(-d.z,0,d.x)*dt*2.5
@@ -737,7 +940,7 @@ func _physics_process(dt:float):
 			hit_pause-=dt
 			update_camera(dt)
 			return
-		round_time=maxf(0,round_time-dt)
+		if not practice:round_time=maxf(0,round_time-dt)
 		notice_time=maxf(0,notice_time-dt)
 		combo_display=maxf(0,combo_display-dt)
 		control_player(dt)
@@ -753,8 +956,19 @@ func _physics_process(dt:float):
 			player.position-=push
 			enemy.position+=push
 		update_fx(dt)
-		if player.hp<=0 or enemy.hp<=0 or round_time<=0:
+		if not practice and (player.hp<=0 or enemy.hp<=0 or round_time<=0):
+			if player.hp>enemy.hp:player_wins+=1
+			elif enemy.hp>player.hp:rival_wins+=1
+			match_result="VICTORY" if player.hp>enemy.hp else ("DEFEAT" if player.hp<enemy.hp else "DRAW")
 			mode="end"
+		elif practice and enemy.hp<4:
+			enemy.hp=100
+			enemy.stun=0
+		for f in [player,enemy]:
+			var was_ground=last_ground.get(f,true)
+			if f.position.y<0.05 and not was_ground:
+				ring(f.position+Vector3.UP*0.03,Color("#b3aa91"),1.0,0.28)
+			last_ground[f]=f.position.y<0.05
 	elif mode=="menu":
 		player.clock+=dt
 		enemy.clock+=dt
@@ -783,18 +997,23 @@ func update_camera(dt:float):
 	var gap=player.position.distance_to(enemy.position)
 	var mid=player.position.lerp(enemy.position,0.33)
 	var right=Vector3(-cam_dir.z,0,cam_dir.x)
-	var pos=player.position-cam_dir*(4.7+gap*0.35)+right*1.75+Vector3.UP*(2.8+gap*0.18)
+	var pos=player.position-cam_dir*(4.7+gap*0.35)+right*1.85+Vector3.UP*(2.5+gap*0.16)
 	var target=mid+Vector3.UP*1.15
 	if mode=="menu":
 		var front=Vector3(sin(player.rotation.y),0,cos(player.rotation.y))
-		pos=player.position+front*5.1+Vector3(-front.z,0,front.x)*2.4+Vector3.UP*1.8
-		target=player.position+Vector3.UP*1.03+Vector3(-front.z,0,front.x)*1.25
+		pos=player.position+front*4.65-Vector3(-front.z,0,front.x)*1.75+Vector3.UP*1.85
+		target=player.position+Vector3.UP*1.35-Vector3(-front.z,0,front.x)*1.18
 	elif cinematic>0:
-		var orbit=cam_dir.rotated(Vector3.UP,1.05*sin(cinematic*PI*0.5))
-		pos=player.position-orbit*3.9+Vector3.UP*2.1
-		target=player.position+Vector3.UP*1.15
+		var orbit=cam_dir.rotated(Vector3.UP,1.85*sin(cinematic*PI*0.5))
+		pos=player.position-orbit*3.35+Vector3.UP*1.78
+		target=player.position+Vector3.UP*1.35
+	elif impact_camera>0:
+		var orbit=cam_dir.rotated(Vector3.UP,0.74)
+		pos=impact_position-orbit*4.6+Vector3.UP*2.0
+		target=impact_position
+	impact_camera=maxf(0,impact_camera-dt)
 	pos+=Vector3(rng.randf_range(-1,1),rng.randf_range(-1,1),rng.randf_range(-1,1))*shake*0.33
 	camera.position=camera.position.lerp(pos,minf(1,dt*(11 if cinematic>0 else 7)))
 	if camera.position.distance_to(target)>0.5:
 		camera.look_at(target)
-	camera.fov=lerpf(camera.fov,45 if cinematic>0 or mode=="menu" else clampf(53+gap*0.5,53,67),minf(1,dt*5))
+	camera.fov=lerpf(camera.fov,43 if cinematic>0 or mode=="menu" else clampf(52+gap*0.55,52,66),minf(1,dt*5))

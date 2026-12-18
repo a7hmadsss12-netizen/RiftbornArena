@@ -3,6 +3,24 @@ class_name CharacterMesh
 
 # Each cross section is [height, radius x, radius z, center z].
 static func profile(rows:Array, segments:int=24) -> ArrayMesh:
+	# Subdivide organic cross sections, so faces and clothing no longer step between hard rings.
+	if rows.size()>=5:
+		var smooth:Array=[]
+		for j in range(rows.size()-1):
+			var r0=rows[maxi(0,j-1)]
+			var r1=rows[j]
+			var r2=rows[j+1]
+			var r3=rows[mini(rows.size()-1,j+2)]
+			for k in range(3):
+				var t=float(k)/3.0
+				var row:Array=[]
+				row.append(lerpf(float(r1[0]),float(r2[0]),t))
+				for a in range(1,4):
+					var v=cubic_interpolate(float(r1[a]),float(r2[a]),float(r0[a]),float(r3[a]),t)
+					row.append(maxf(0.002,v) if a<3 else v)
+				smooth.append(row)
+		smooth.append(rows[-1])
+		rows=smooth
 	var st=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_smooth_group(0)
@@ -17,6 +35,7 @@ static func profile(rows:Array, segments:int=24) -> ArrayMesh:
 			# Godot clockwise: outward around rings.
 			for v in [v0,v1,v2,v0,v2,v3]:
 				st.add_vertex(v)
+	st.index()
 	st.generate_normals()
 	return st.commit()
 
@@ -46,6 +65,7 @@ static func strand(points:Array,widths:Array,depth:float=0.65, sides:int=8) -> A
 			var k=(j+1)%sides
 			for v in [rings[i][j],rings[i+1][k],rings[i][k],rings[i][j],rings[i+1][j],rings[i+1][k]]:
 				st.add_vertex(v)
+	st.index()
 	st.generate_normals()
 	return st.commit()
 
